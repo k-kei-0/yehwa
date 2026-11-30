@@ -1,3 +1,4 @@
+
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,updateDoc,query,where,orderBy,onSnapshot,serverTimestamp,limit} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -7,13 +8,34 @@ const $=id=>document.getElementById(id);
 let auth,db,user=null,profile={},rooms=[],activeRoom=null,activeSubroom=null,activeDM=null,category="foundation",page="friends",isAdmin=false,unsubs=[],canRead=false,canChat=false,canManage=false,toastTimer;
 const configured=firebaseConfig.apiKey&&!firebaseConfig.apiKey.startsWith("YOUR_");
 function toast(t){$("toast").textContent=t;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2400)}
-function listen(q,fn){const u=onSnapshot(q,fn,e=>{console.error(e);toast("데이터를 불러오지 못했어. 보안 규칙을 확인해 줘.")});unsubs.push(u);return u}
+function listen(q,fn){const u=onSnapshot(q,fn,e=>{console.error(e);toast("데이터를 불러오지 못했어. 보안 규칙을 확인해줘.")});unsubs.push(u);return u}
 function stopAll(){unsubs.forEach(u=>u());unsubs=[]}
 function showPage(name,title=name){page=name;document.querySelectorAll(".page").forEach(x=>x.classList.add("hidden"));const target=({ "chat-view":"chat-view", "room-manage":"room-manage", "roles":"roles-page", "admin":"admin-page" })[name]||name+"-page";$(target)?.classList.remove("hidden");$("page-title").textContent=title;$("back-btn").classList.toggle("hidden",["friends","chats","find","more"].includes(name));document.querySelectorAll(".nav-tab").forEach(x=>x.classList.toggle("active",x.dataset.page===name));$("top-action").classList.toggle("hidden",!["friends","chats","find"].includes(name));}
 function goBack(){if(page==="chat-view")showPage("chats","채팅");else if(page==="room-manage")showPage("chat-view","채팅방");else if(page==="roles")showPage("room-manage","채팅방 관리");else if(page==="admin")showPage("more","더보기");else showPage("chats","채팅")}
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function initials(s="Y"){return esc(s.trim().slice(0,1)||"Y")}
-async function ensureProfile(u,name){const ref=doc(db,"users",u.uid),snap=await getDoc(ref);if(!snap.exists()){profile={uid:u.uid,displayName:name||u.displayName||u.email.split("@")[0],handle:"user"+u.uid.slice(0,6),createdAt:serverTimestamp()};await setDoc(ref,profile)}else profile=snap.data();await setDoc(doc(db,"userDirectory",u.uid),{uid:u.uid,displayName:profile.displayName,displayNameLower:profile.displayName.toLowerCase(),handle:profile.handle||""},{merge:true});}
+async function ensureProfile(u,name){
+  const ref=doc(db,"users",u.uid);
+  const snap=await getDoc(ref);
+  if(!snap.exists()){
+    profile={
+      uid:u.uid,
+      email:u.email,
+      displayName:name||u.displayName||u.email.split("@")[0],
+      handle:"user"+u.uid.slice(0,6),
+      createdAt:serverTimestamp()
+    };
+    await setDoc(ref,profile);
+  }else{
+    profile=snap.data();
+  }
+  await setDoc(doc(db,"userDirectory",u.uid),{
+    uid:u.uid,
+    displayName:profile.displayName,
+    displayNameLower:profile.displayName.toLowerCase(),
+    handle:profile.handle||""
+  },{merge:true});
+}
 async function enter(u){user=u;isAdmin=ADMIN_UIDS.includes(u.uid);await ensureProfile(u);$("my-name").textContent=profile.displayName;$("more-name").textContent=profile.displayName;$("my-email").textContent=u.email;$("more-email").textContent=u.email;$("my-handle").textContent="@"+(profile.handle||"user");$("my-avatar").textContent=initials(profile.displayName);$("more-avatar").textContent=initials(profile.displayName);$("admin-chip").classList.toggle("hidden",!isAdmin);$("admin-btn").classList.toggle("hidden",!isAdmin);$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");await seedFoundation();loadRooms();loadFriends();loadDMs();showPage("friends","친구")}
 async function seedFoundation(){if(!isAdmin)return;const ref=doc(db,"rooms","foundation-lounge");if(!(await getDoc(ref)).exists()){await setDoc(ref,{name:"예화재단 라운지",description:"재단 구성원을 위한 공용 대화 공간",category:"foundation",visibility:"public",createdBy:user.uid,createdAt:serverTimestamp(),announcement:"예화재단 FORUM에 오신 것을 환영합니다."});await setDoc(doc(db,"rooms","foundation-lounge","roles","owner"),{name:"방장",read:true,chat:true,manage:true,system:true});await setDoc(doc(db,"rooms","foundation-lounge","roles","member"),{name:"구성원",read:true,chat:true,manage:false,system:true});await setDoc(doc(db,"rooms","foundation-lounge","members",user.uid),{uid:user.uid,roleId:"owner",joinedAt:serverTimestamp()});await setDoc(doc(db,"rooms","foundation-lounge","subrooms","general"),{name:"일반",createdAt:serverTimestamp()})}}
 function loadRooms(){listen(query(collection(db,"rooms"),orderBy("createdAt","desc")),snap=>{rooms=snap.docs.map(d=>({id:d.id,...d.data()}));renderRooms();renderDiscover()})}
@@ -33,8 +55,7 @@ async function openDM(t){activeDM=t;activeRoom=null;activeSubroom=null;canChat=t
 let messageUnsub=null,subUnsub=null;
 function renderDMmessages(rows){const box=$("room-messages");box.innerHTML="";rows.forEach(m=>{const mine=m.uid===user.uid,el=document.createElement("div");el.className="msg"+(mine?" mine":"");el.innerHTML=`<div class="avatar">${initials(m.displayName)}</div><div class="msg-content"><div class="msg-author">${esc(m.displayName)}</div><div class="bubble">${esc(m.text)}</div></div>`;box.append(el)});box.scrollTop=box.scrollHeight}
 async function sendMessage(e){e.preventDefault();const text=$("message-input").value.trim();if(!text)return;try{if(activeDM){await addDoc(collection(db,"dmThreads",activeDM.id,"messages"),{uid:user.uid,displayName:profile.displayName,text,createdAt:serverTimestamp()})}else if(activeRoom&&activeSubroom&&canChat){await addDoc(collection(db,"rooms",activeRoom.id,"subrooms",activeSubroom.id,"messages"),{uid:user.uid,displayName:profile.displayName,text,createdAt:serverTimestamp()})}else return;$("message-input").value=""}catch(e){console.error(e);toast("메시지를 보낼 수 없어. 권한을 확인해 줘.")}}
-async function createRoom(e){e.preventDefault();const name=$("room-name").value.trim(),cat=$("room-category").value,visibility=$("room-visibility").value;try{const ref=await addDoc(collection(db,"rooms"),{name,description:$("room-desc").value.trim(),category:cat,visibility,createdBy:user.uid,createdAt:serverTimestamp()});await setDoc(doc(db,"rooms",ref.id,"roles","owner"),{name:"방장",read:true,chat:true,manage:true,system:true});await setDoc(doc(db,"rooms",ref.id,"roles","member"),{name:"구성원",read:true,chat:true,manage:false,system:true});await setDoc(doc(db,"rooms",ref.id,"members",user.uid),{uid:user.uid,roleId:"owner",joinedAt:serverTimestamp()});await setDoc(doc(db,"rooms",ref.id,"subrooms","general"),{name:"일반",createdAt:serverTimestamp()});$("room-dialog").close();$("room-form").reset();toast("채팅방을 만들었어!");const room={id:ref.id,name,category,visibility,createdBy:user.uid};openRoom(room)}catch(e){console.error(e);toast("채팅방 생성에 실패했어.")}
-}
+async function createRoom(e){e.preventDefault();const name=$("room-name").value.trim(),cat=$("room-category").value,visibility=$("room-visibility").value;try{const ref=await addDoc(collection(db,"rooms"),{name,description:$("room-desc").value.trim(),category:cat,visibility,createdBy:user.uid,createdAt:serverTimestamp()});await setDoc(doc(db,"rooms",ref.id,"roles","owner"),{name:"방장",read:true,chat:true,manage:true,system:true});await setDoc(doc(db,"rooms",ref.id,"roles","member"),{name:"구성원",read:true,chat:true,manage:false,system:true});await setDoc(doc(db,"rooms",ref.id,"members",user.uid),{uid:user.uid,roleId:"owner",joinedAt:serverTimestamp()});await setDoc(doc(db,"rooms",ref.id,"subrooms","general"),{name:"일반",createdAt:serverTimestamp()});$("room-dialog").close();$("room-form").reset();toast("채팅방을 만들었어!");const room={id:ref.id,name,category,visibility,createdBy:user.uid};openRoom(room)}catch(e){console.error(e);toast("채팅방 생성에 실패했어.")}}
 async function addSubroom(){const name=prompt("새 공간 이름");if(!name?.trim())return;try{await addDoc(collection(db,"rooms",activeRoom.id,"subrooms"),{name:name.trim().slice(0,30),createdAt:serverTimestamp()});toast("공간을 추가했어.")}catch(e){toast("공간을 추가할 권한이 없어.")}}
 async function showRoles(){showPage("roles","역할 관리");listen(query(collection(db,"rooms",activeRoom.id,"roles"),orderBy("name")),snap=>{const box=$("roles-list");box.innerHTML="";snap.docs.forEach(d=>{const r=d.data(),el=document.createElement("div");el.className="role-item";el.innerHTML=`<b>${esc(r.name)}</b><p>${r.read?"열람":"열람 불가"} · ${r.chat?"채팅":"채팅 불가"} · ${r.manage?"권한 관리":"관리 불가"}</p>`;box.append(el)})})}
 async function createRole(e){e.preventDefault();const name=$("role-name").value.trim();try{await addDoc(collection(db,"rooms",activeRoom.id,"roles"),{name,read:$("perm-read").checked,chat:$("perm-chat").checked,manage:$("perm-manage").checked,system:false,createdAt:serverTimestamp()});$("role-dialog").close();$("role-form").reset();toast("역할을 추가했어.")}catch(e){toast("역할을 추가할 권한이 없어.")}}
