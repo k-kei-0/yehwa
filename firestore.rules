@@ -4,7 +4,7 @@ service cloud.firestore {
   function signedIn(){return request.auth != null;}
   function self(uid){return signedIn() && request.auth.uid == uid;}
   // Replace this UID with the platform owner's Firebase Auth UID.
-  function platformAdmin(){return signedIn() && request.auth.uid == "REPLACE_WITH_OWNER_FIREBASE_UID";}
+  function platformAdmin(){return signedIn() && request.auth.uid == "ecWnGlvwntZjqV7sre665BHwQuE3";}
   function roomPath(roomId){return /databases/$(database)/documents/rooms/$(roomId);}
   function memberPath(roomId,uid){return /databases/$(database)/documents/rooms/$(roomId)/members/$(uid);}
   function rolePath(roomId,roleId){return /databases/$(database)/documents/rooms/$(roomId)/roles/$(roleId);}
