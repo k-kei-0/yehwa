@@ -26,7 +26,7 @@
   <header class="topbar"><button id="back-btn" class="back hidden">‹</button><div class="top-title"><span class="eyebrow">YEHWA FOUNDATION</span><strong id="page-title">친구</strong></div><button id="top-action" class="top-action" aria-label="추가">＋</button></header>
   <main id="page-content" class="page-content">
     <section id="friends-page" class="page">
-      <div class="profile-strip" id="self-profile"><div class="avatar large" id="my-avatar">Y</div><div class="grow"><b id="my-name">사용자</b><small id="my-handle">@user</small><small id="my-email" class="hidden">-</small></div><button id="profile-btn" class="soft">편집</button></div>
+      <div class="profile-strip" id="self-profile"><div class="avatar large" id="my-avatar">Y</div><div class="grow"><b id="my-name">사용자</b><small id="my-handle">@user</small><small id="my-email" class="hidden">-</small></div><button id="profile-posts-btn" class="soft">프로필</button><button id="profile-btn" class="soft">편집</button></div>
       <h3 class="section-label">대화 상대 <span id="friend-count">0</span></h3><div id="friend-list" class="people-list"><p class="empty">친구와 대화를 시작해 보세요.</p></div>
     </section>
     <section id="chats-page" class="page hidden">
@@ -47,11 +47,23 @@
     <section id="more-page" class="page hidden">
       <div class="profile-strip"><div class="avatar large" id="more-avatar">Y</div><div class="grow"><b id="more-name">사용자</b><small id="more-email">-</small></div><span id="admin-chip" class="role-chip hidden">관리자</span></div>
       <h3 class="section-label">계정 및 설정</h3>
+      <button class="setting-row" id="my-posts-btn">내 프로필 및 게시물 <span>›</span></button>
       <button class="setting-row" id="edit-profile">프로필 수정 <span>›</span></button>
       <button class="setting-row" id="settings-btn">채팅 환경 설정 <span>›</span></button>
       <button class="setting-row" id="admin-btn">관리자 센터 <span>›</span></button>
       <button class="setting-row" id="logout-btn">로그아웃 <span>↗</span></button>
       <p class="version">예화재단 FORUM · Firebase Edition</p>
+    </section>
+    <section id="profile-view-page" class="page hidden">
+      <div class="profile-view-header"><div class="avatar large" id="profile-page-avatar">Y</div><div class="grow"><b id="profile-page-name">사용자</b><small id="profile-page-handle">@user</small></div><button id="profile-page-dm" class="soft hidden">대화</button></div>
+      <div id="post-form-wrap" class="hidden">
+        <form id="post-form" class="post-form">
+          <label for="post-text">새 게시물</label><textarea id="post-text" rows="3" maxlength="2000" placeholder="무슨 생각을 하고 있나요?"></textarea>
+          <label class="file-pick">이미지 첨부 <input id="post-image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+          <button class="primary full">게시물 업로드</button>
+        </form>
+      </div>
+      <h3 class="section-label">게시물</h3><div id="profile-posts-list" class="posts-list"><div class="empty">게시물을 불러오는 중...</div></div>
     </section>
     <section id="chat-view" class="page hidden">
       <div class="room-summary"><div class="room-avatar" id="room-avatar">Y</div><div class="grow"><b id="room-title">채팅방</b><small id="room-subtitle">대화 공간</small></div><button id="room-menu" class="soft">☰</button></div>
@@ -66,6 +78,7 @@
       <button id="manage-members" class="setting-row">참여자 관리 <span>›</span></button>
       <button id="manage-notice" class="setting-row">공지사항 설정 <span>›</span></button>
       <button id="leave-room" class="setting-row danger">채팅방 나가기 <span>›</span></button>
+      <button id="delete-room" class="setting-row danger hidden">채팅방 삭제 <span>×</span></button>
     </section>
     <section id="roles-page" class="page hidden">
       <h3 class="section-label">역할 및 권한</h3><p class="hint">역할마다 열람, 메시지 작성, 권한 관리 권한을 따로 지정할 수 있어.</p>
@@ -95,8 +108,8 @@
   <button class="primary full">만들기</button>
 </form></dialog>
 <dialog id="dm-dialog" class="modal"><form id="dm-form"><div class="modal-head"><b>개인 채팅 시작</b><button type="button" class="x" data-close="dm-dialog">×</button></div><label>상대방 닉네임</label><input id="dm-name" required><button class="primary full">대화 시작</button></form></dialog>
-<dialog id="profile-dialog" class="modal"><form id="profile-form"><div class="modal-head"><b>프로필 수정</b><button type="button" class="x" data-close="profile-dialog">×</button></div><label>표시 이름</label><input id="profile-name" maxlength="24" required><label>아이디</label><input id="profile-handle" maxlength="20" placeholder="영문, 숫자, 밑줄"><button class="primary full">저장</button></form></dialog>
-<dialog id="role-dialog" class="modal"><form id="role-form"><div class="modal-head"><b>역할 추가</b><button type="button" class="x" data-close="role-dialog">×</button></div><label>역할 이름</label><input id="role-name" maxlength="24" required placeholder="예: 운영진"><label class="check"><input type="checkbox" id="perm-read" checked> 채팅방 열람</label><label class="check"><input type="checkbox" id="perm-chat" checked> 메시지 작성</label><label class="check"><input type="checkbox" id="perm-manage"> 권한 관리</label><button class="primary full">역할 저장</button></form></dialog>
+<dialog id="profile-dialog" class="modal"><form id="profile-form"><div class="modal-head"><b>프로필 수정</b><button type="button" class="x" data-close="profile-dialog">×</button></div><label>표시 이름</label><input id="profile-name" maxlength="24" required><label>아이디</label><input id="profile-handle" maxlength="20" placeholder="영문, 숫자, 밑줄"><label>프로필 사진 (JPG·PNG·WEBP, 3MB 이하)</label><input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"><small id="profile-photo-name" class="file-name">선택된 사진 없음</small><button class="primary full">저장</button></form></dialog>
+<dialog id="role-dialog" class="modal"><form id="role-form"><div class="modal-head"><b id="role-dialog-title">역할 추가</b><button type="button" class="x" data-close="role-dialog">×</button></div><label>역할 이름</label><input id="role-name" maxlength="24" required placeholder="예: 운영진"><label>역할 순위 (숫자가 높을수록 상위)</label><input id="role-rank" type="number" min="0" max="999" step="1" required><p class="hint">본인 역할보다 낮은 순위만 지정할 수 있어. 상위 역할의 권한은 수정하거나 부여할 수 없어.</p><label class="check"><input type="checkbox" id="perm-read" checked> 채팅방 열람</label><label class="check"><input type="checkbox" id="perm-chat" checked> 메시지 작성</label><label class="check"><input type="checkbox" id="perm-manage"> 권한 관리</label><button class="primary full">역할 저장</button></form></dialog>
 <dialog id="notice-dialog" class="modal"><form id="notice-form"><div class="modal-head"><b>공지사항</b><button type="button" class="x" data-close="notice-dialog">×</button></div><label>공지 내용</label><textarea id="notice-text" rows="4" maxlength="500"></textarea><button class="primary full">공지 저장</button></form></dialog>
 <div id="toast" class="toast"></div>
 <script type="module" src="./src/app.js"></script>

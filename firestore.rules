@@ -1,64 +1,290 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
-  function signedIn(){return request.auth != null;}
-  function self(uid){return signedIn() && request.auth.uid == uid;}
-  // Replace this UID with the platform owner's Firebase Auth UID.
-  function platformAdmin(){return signedIn() && request.auth.uid == "ecWnGlvwntZjqV7sre665BHwQuE3";}
-  function roomPath(roomId){return /databases/$(database)/documents/rooms/$(roomId);}
-  function memberPath(roomId,uid){return /databases/$(database)/documents/rooms/$(roomId)/members/$(uid);}
-  function rolePath(roomId,roleId){return /databases/$(database)/documents/rooms/$(roomId)/roles/$(roleId);}
-  function isMember(roomId){return signedIn() && exists(memberPath(roomId,request.auth.uid));}
-  function roleData(roomId){return get(rolePath(roomId,get(memberPath(roomId,request.auth.uid)).data.roleId)).data;}
-  function canReadRoom(roomId){return platformAdmin() || (isMember(roomId) && roleData(roomId).read == true);}
-  function canChatRoom(roomId){return platformAdmin() || (isMember(roomId) && roleData(roomId).chat == true);}
-  function canManageRoom(roomId){return platformAdmin() || (isMember(roomId) && roleData(roomId).manage == true);}
-  function isDMmember(threadId){return signedIn() && exists(/databases/$(database)/documents/dmThreads/$(threadId)) && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.members;}
+  function signedIn(){
+   return request.auth != null;
+  }
+
+  function self(uid){
+   return signedIn() && request.auth.uid == uid;
+  }
+
+  // Replace with the platform owner's Firebase Authentication UID.
+  function platformAdmin(){
+   return signedIn() && request.auth.uid == "ecWnGlvwntZjqV7sre665BHwQuE3";
+  }
+
+  function roomPath(roomId){
+   return /databases/$(database)/documents/rooms/$(roomId);
+  }
+
+  function memberPath(roomId,uid){
+   return /databases/$(database)/documents/rooms/$(roomId)/members/$(uid);
+  }
+
+  function rolePath(roomId,roleId){
+   return /databases/$(database)/documents/rooms/$(roomId)/roles/$(roleId);
+  }
+
+  function isMember(roomId){
+   return signedIn() && exists(memberPath(roomId,request.auth.uid));
+  }
+
+  function roleData(roomId){
+   return get(rolePath(roomId,get(memberPath(roomId,request.auth.uid)).data.roleId)).data;
+  }
+
+  function roleRank(roomId,roleId){
+   let data = get(rolePath(roomId,roleId)).data;
+   return data.get('rank', roleId == "owner" ? 1000 : roleId == "member" ? 0 : 10);
+  }
+
+  function currentRoleRank(roomId){
+   return platformAdmin() ? 1000 : roleRank(roomId,get(memberPath(roomId,request.auth.uid)).data.roleId);
+  }
+
+  function memberRoleRank(roomId,uid){
+   return roleRank(roomId,get(memberPath(roomId,uid)).data.roleId);
+  }
+
+  function canReadRoom(roomId){
+   return platformAdmin() || (isMember(roomId) && roleData(roomId).read == true);
+  }
+
+  function canChatRoom(roomId){
+   return platformAdmin() || (isMember(roomId) && roleData(roomId).chat == true);
+  }
+
+  function canManageRoom(roomId){
+   return platformAdmin() || (isMember(roomId) && roleData(roomId).manage == true);
+  }
+
+  function canDeleteRoom(roomId){
+   return platformAdmin() || (isMember(roomId) && get(memberPath(roomId,request.auth.uid)).data.roleId == "owner");
+  }
+
+  function canAssignRole(roomId,roleId){
+   return exists(rolePath(roomId,roleId))
+    && get(rolePath(roomId,roleId)).data.get('archived',false) != true
+    && (platformAdmin() || (
+     canManageRoom(roomId)
+     && currentRoleRank(roomId) > roleRank(roomId,roleId)
+    ));
+  }
+
+  function permissionsWithinManager(roomId,data){
+   return platformAdmin() || (
+    (data.read == false || roleData(roomId).read == true)
+    && (data.chat == false || roleData(roomId).chat == true)
+    && (data.manage == false || roleData(roomId).manage == true)
+   );
+  }
+
+  function isDMmember(threadId){
+   return signedIn()
+    && exists(/databases/$(database)/documents/dmThreads/$(threadId))
+    && request.auth.uid in get(/databases/$(database)/documents/dmThreads/$(threadId)).data.members;
+  }
+
   match /users/{uid}{
    allow read: if self(uid);
-   allow create: if self(uid) && request.resource.data.uid==uid && request.resource.data.email==request.auth.token.email;
-   allow update: if self(uid) && request.resource.data.uid==resource.data.uid && request.resource.data.email==resource.data.email;
+
+   allow create: if self(uid)
+    && request.resource.data.uid == uid
+    && request.resource.data.email == request.auth.token.email
+    && request.resource.data.displayName is string
+    && request.resource.data.displayName.size() > 0
+    && request.resource.data.displayName.size() <= 24;
+
+   allow update: if self(uid)
+    && request.resource.data.uid == uid
+    && request.resource.data.email == request.auth.token.email
+    && request.resource.data.displayName is string
+    && request.resource.data.displayName.size() > 0
+    && request.resource.data.displayName.size() <= 24;
+
    allow delete: if false;
+
+   match /posts/{postId}{
+    allow read: if signedIn();
+
+    allow create: if self(uid)
+     && request.resource.data.uid == uid
+     && request.resource.data.displayName is string
+     && request.resource.data.text is string
+     && request.resource.data.text.size() <= 2000
+     && request.resource.data.imageURL is string
+     && request.resource.data.imagePath is string;
+
+    allow update,delete: if self(uid);
+   }
   }
+
   match /userDirectory/{uid}{
    allow read: if signedIn();
-   allow create,update: if self(uid) && request.resource.data.uid==uid && request.resource.data.displayName is string && request.resource.data.displayName.size()>0 && request.resource.data.displayName.size()<=24;
+
+   allow create,update: if self(uid)
+    && request.resource.data.uid == uid
+    && request.resource.data.displayName is string
+    && request.resource.data.displayName.size() > 0
+    && request.resource.data.displayName.size() <= 24
+    && request.resource.data.displayNameLower is string
+    && request.resource.data.handle is string
+    && request.resource.data.photoURL is string;
+
    allow delete: if false;
   }
+
   match /rooms/{roomId}{
    allow read: if signedIn();
-   allow create: if signedIn() && request.resource.data.createdBy==request.auth.uid && request.resource.data.name is string && request.resource.data.name.size()>0 && request.resource.data.name.size()<=40 && (request.resource.data.category=="group" || platformAdmin());
-   allow update,delete: if canManageRoom(roomId);
+
+   allow create: if signedIn()
+    && request.resource.data.createdBy == request.auth.uid
+    && request.resource.data.name is string
+    && request.resource.data.name.size() > 0
+    && request.resource.data.name.size() <= 40
+    && (request.resource.data.category == "group" || platformAdmin());
+
+   allow update: if canManageRoom(roomId);
+   allow delete: if canDeleteRoom(roomId);
+
    match /members/{uid}{
     allow read: if canReadRoom(roomId) || canManageRoom(roomId) || self(uid);
-    allow create: if request.resource.data.uid==uid && ((self(uid) && get(roomPath(roomId)).data.visibility=="public" && request.resource.data.roleId=="member") || (self(uid) && get(roomPath(roomId)).data.createdBy==uid && request.resource.data.roleId=="owner") || (canManageRoom(roomId) && exists(rolePath(roomId,request.resource.data.roleId))));
-    allow update: if canManageRoom(roomId);
-    allow delete: if self(uid) || canManageRoom(roomId);
+
+    allow create: if request.resource.data.uid == uid
+     && (
+      (self(uid)
+       && get(roomPath(roomId)).data.visibility == "public"
+       && request.resource.data.roleId == "member")
+      ||
+      (self(uid)
+       && get(roomPath(roomId)).data.createdBy == uid
+       && request.resource.data.roleId == "owner")
+      ||
+      (canAssignRole(roomId,request.resource.data.roleId))
+     );
+
+    allow update: if canManageRoom(roomId)
+     && request.resource.data.uid == uid
+     && exists(rolePath(roomId,request.resource.data.roleId))
+     && get(rolePath(roomId,request.resource.data.roleId)).data.get('archived',false) != true
+     && (platformAdmin() || (
+      currentRoleRank(roomId) > memberRoleRank(roomId,uid)
+      && currentRoleRank(roomId) > roleRank(roomId,request.resource.data.roleId)
+     ));
+
+    allow delete: if self(uid)
+     || canDeleteRoom(roomId)
+     || (canManageRoom(roomId) && currentRoleRank(roomId) > memberRoleRank(roomId,uid));
    }
+
    match /roles/{roleId}{
-    allow read: if canReadRoom(roomId) || canManageRoom(roomId) || get(roomPath(roomId)).data.visibility=="public";
-    allow create: if canManageRoom(roomId) || (signedIn() && request.auth.uid==get(roomPath(roomId)).data.createdBy && roleId in ["owner","member"]);
-    allow update,delete: if canManageRoom(roomId) && resource.data.system!=true;
+    allow read: if canReadRoom(roomId)
+     || canManageRoom(roomId)
+     || get(roomPath(roomId)).data.visibility == "public";
+
+    // Room creators may initialize the two protected system roles.
+    allow create: if (
+      signedIn()
+      && request.auth.uid == get(roomPath(roomId)).data.createdBy
+      && roleId == "owner"
+      && request.resource.data.system == true
+      && request.resource.data.rank == 1000
+     ) || (
+      signedIn()
+      && request.auth.uid == get(roomPath(roomId)).data.createdBy
+      && roleId == "member"
+      && request.resource.data.system == true
+      && request.resource.data.rank == 0
+     ) || (
+      platformAdmin()
+      && request.resource.data.system == false
+      && request.resource.data.rank is int
+      && request.resource.data.rank >= 0
+      && request.resource.data.rank < 1000
+     ) || (
+      canManageRoom(roomId)
+      && request.resource.data.system == false
+      && request.resource.data.rank is int
+      && request.resource.data.rank >= 0
+      && request.resource.data.rank < currentRoleRank(roomId)
+      && permissionsWithinManager(roomId,request.resource.data)
+     );
+
+    allow update: if resource.data.get('system',false) != true
+     && (platformAdmin() || (
+      canManageRoom(roomId)
+      && currentRoleRank(roomId) > roleRank(roomId,roleId)
+      && request.resource.data.rank is int
+      && request.resource.data.rank >= 0
+      && request.resource.data.rank < currentRoleRank(roomId)
+      && request.resource.data.system == false
+      && (resource.data.get('archived',false) != true || request.resource.data.get('archived',false) == true)
+      && permissionsWithinManager(roomId,request.resource.data)
+     ));
+
+    // Custom roles are archived by managers, not physically deleted.
+    // Physical deletion is reserved for a full room deletion by its owner/admin.
+    allow delete: if canDeleteRoom(roomId);
    }
+
    match /subrooms/{subId}{
-    allow read: if canReadRoom(roomId) || canManageRoom(roomId) || get(roomPath(roomId)).data.visibility=="public";
-    allow create: if canManageRoom(roomId) && request.resource.data.name is string && request.resource.data.name.size()>0 && request.resource.data.name.size()<=30;
-    allow update,delete: if canManageRoom(roomId);
+    allow read: if canReadRoom(roomId)
+     || canManageRoom(roomId)
+     || get(roomPath(roomId)).data.visibility == "public";
+
+    allow create: if canManageRoom(roomId)
+     && request.resource.data.name is string
+     && request.resource.data.name.size() > 0
+     && request.resource.data.name.size() <= 30;
+
+    allow update: if canManageRoom(roomId);
+    allow delete: if canDeleteRoom(roomId) || canManageRoom(roomId);
+
     match /messages/{messageId}{
      allow read: if canReadRoom(roomId);
-     allow create: if canChatRoom(roomId) && request.resource.data.uid==request.auth.uid && request.resource.data.text is string && request.resource.data.text.size()>0 && request.resource.data.text.size()<=2000 && request.resource.data.displayName is string;
-     allow update,delete: if canChatRoom(roomId) && resource.data.uid==request.auth.uid;
+
+     allow create: if canChatRoom(roomId)
+      && request.resource.data.uid == request.auth.uid
+      && request.resource.data.text is string
+      && request.resource.data.text.size() > 0
+      && request.resource.data.text.size() <= 2000
+      && request.resource.data.displayName is string;
+
+     allow update: if canChatRoom(roomId)
+      && resource.data.uid == request.auth.uid;
+
+     allow delete: if canDeleteRoom(roomId)
+      || canManageRoom(roomId)
+      || (canChatRoom(roomId) && resource.data.uid == request.auth.uid);
     }
    }
   }
+
   match /dmThreads/{threadId}{
-   allow read: if isDMmember(threadId);
-   allow create: if signedIn() && request.resource.data.members is list && request.resource.data.members.size()==2 && request.resource.data.members[0]<request.resource.data.members[1] && threadId==request.resource.data.members[0]+"_"+request.resource.data.members[1] && request.auth.uid in request.resource.data.members;
+   allow read: if signedIn()
+    && request.auth.uid in resource.data.members;
+
+   allow create: if signedIn()
+    && request.resource.data.members is list
+    && request.resource.data.members.size() == 2
+    && request.resource.data.members[0] < request.resource.data.members[1]
+    && threadId == request.resource.data.members[0] + "_" + request.resource.data.members[1]
+    && request.auth.uid in request.resource.data.members;
+
    allow update,delete: if false;
+
    match /messages/{messageId}{
     allow read: if isDMmember(threadId);
-    allow create: if isDMmember(threadId) && request.resource.data.uid==request.auth.uid && request.resource.data.text is string && request.resource.data.text.size()>0 && request.resource.data.text.size()<=2000;
-    allow update,delete: if isDMmember(threadId) && resource.data.uid==request.auth.uid;
+
+    allow create: if isDMmember(threadId)
+     && request.resource.data.uid == request.auth.uid
+     && request.resource.data.text is string
+     && request.resource.data.text.size() > 0
+     && request.resource.data.text.size() <= 2000;
+
+    allow update,delete: if isDMmember(threadId)
+     && resource.data.uid == request.auth.uid;
    }
   }
  }

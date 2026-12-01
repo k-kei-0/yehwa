@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+ match /b/{bucket}/o {
+  function signedIn(){
+   return request.auth != null;
+  }
+
+  function owner(uid){
+   return signedIn() && request.auth.uid == uid;
+  }
+
+  function validImage(){
+   return request.resource != null
+    && request.resource.size <= 3 * 1024 * 1024
+    && request.resource.contentType.matches('image/(jpeg|png|webp)');
+  }
+
+  match /avatars/{uid}/{fileName}{
+   allow read: if signedIn();
+   allow create,update: if owner(uid) && validImage();
+   allow delete: if owner(uid);
+  }
+
+  match /posts/{uid}/{fileName}{
+   allow read: if signedIn();
+   allow create,update: if owner(uid) && validImage();
+   allow delete: if owner(uid);
+  }
+ }
+}
