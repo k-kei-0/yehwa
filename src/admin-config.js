@@ -1,5 +1,5 @@
-// 플랫폼 관리자 UID를 Firebase Authentication의 실제 UID로 등록하세요.
-// 일반 사용자에게 이 파일을 수정해 관리자 권한을 부여할 수 없도록 GitHub 저장소 권한을 제한하세요.
+// Firebase Authentication > Users에서 플랫폼 관리자 계정의 UID를 확인하세요.
+// Firestore Rules의 platformAdmin() UID와 반드시 동일해야 합니다.
 export const ADMIN_UIDS = [
   "ecWnGlvwntZjqV7sre665BHwQuE3"
 ];
